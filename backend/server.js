@@ -1,9 +1,12 @@
 const express = require('express');
 const app = express();
+
 const mongoose = require('mongoose');
 require('dotenv').config();
 
+const PORT = 5000;
 const fileRoutes = require('./routes/files');
+const showRoutes = require('./routes/show');
 const databaseURL = process.env.MONGO_URI;
 
 mongoose.connect(databaseURL).then(()=>{
@@ -13,13 +16,15 @@ mongoose.connect(databaseURL).then(()=>{
 
 });
 
+
 app.use('/api/files', fileRoutes);
+app.use('/api/files/show', showRoutes);
 
 app.get('/', (request, response)=>{
   response.send("FireShare server is up and running perfectly!");
 })
 
-const PORT = 5000;
+
 
 app.listen(PORT,()=>{
   console.log(`Server is running on port http://localhost:${PORT}`);

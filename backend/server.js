@@ -3,7 +3,7 @@ const app = express();
 const mongoose = require('mongoose');
 require('dotenv').config();
 
-
+const fileRoutes = require('./routes/files');
 const databaseURL = process.env.MONGO_URI;
 
 mongoose.connect(databaseURL).then(()=>{
@@ -12,6 +12,8 @@ mongoose.connect(databaseURL).then(()=>{
   console.error("Database connection failed. Here is the error:", error);
 
 });
+
+app.use('/api/files', fileRoutes);
 
 app.get('/', (request, response)=>{
   response.send("FireShare server is up and running perfectly!");

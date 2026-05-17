@@ -7,6 +7,7 @@ require('dotenv').config();
 const PORT = 5000;
 const fileRoutes = require('./routes/files');
 const showRoutes = require('./routes/show');
+const downloadRoutes = require('./routes/download');
 const databaseURL = process.env.MONGO_URI;
 
 mongoose.connect(databaseURL).then(()=>{
@@ -19,6 +20,7 @@ mongoose.connect(databaseURL).then(()=>{
 
 app.use('/api/files', fileRoutes);
 app.use('/api/files/show', showRoutes);
+app.use('/api/files/download', downloadRoutes);
 
 app.get('/', (request, response)=>{
   response.send("FireShare server is up and running perfectly!");

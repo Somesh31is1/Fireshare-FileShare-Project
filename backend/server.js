@@ -2,6 +2,7 @@ const express = require('express');
 const app = express();
 
 const mongoose = require('mongoose');
+const cors = require('cors');
 require('dotenv').config();
 
 const PORT = 5000;
@@ -16,6 +17,8 @@ mongoose.connect(databaseURL).then(()=>{
   console.error("Database connection failed. Here is the error:", error);
 
 });
+
+app.use(cors());
 
 
 app.use('/api/files', fileRoutes);

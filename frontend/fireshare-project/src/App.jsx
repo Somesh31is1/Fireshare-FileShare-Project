@@ -5,6 +5,7 @@ import './App.css';
 // Import our two screens
 import Home from './pages/Home';
 import Download from './pages/Download';
+import Login from './pages/Login';
 
 function App() {
   return (
@@ -15,6 +16,7 @@ function App() {
 
         {/* If the address has /download/ and a secret code, show the Download page! */}
         <Route path="/download/:uuid" element={<Download />} />
+        <Route path="/login" element={<Login />} />
       </Routes>
     </BrowserRouter>
   );

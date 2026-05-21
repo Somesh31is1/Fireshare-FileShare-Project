@@ -46,7 +46,7 @@ function Download() {
               </div>
             </div>
 
-            <a href={fileData.downloadLink} style={{ textDecoration: 'none' }}>
+                <a href={`https://fireshare-api.onrender.com/api/files/download/${uuid}`} style={{ textDecoration: 'none' }}>
               <button className="btn-primary" style={{ background: 'var(--success)', boxShadow: '0 10px 20px rgba(16, 185, 129, 0.2)' }}>
                 Download Payload
               </button>

@@ -13,7 +13,7 @@ function Download() {
         const response = await axios.get(`http://localhost:5000/api/files/show/${uuid}`);
         setFileData(response.data);
       } catch (err) {
-        setError("This payload verification key is invalid or has expired.");
+        setError("This file link is invalid or has expired.");
       }
     };
     fetchFileDetails();
@@ -21,32 +21,34 @@ function Download() {
 
   return (
     <div className="app-container">
-      <h1>FireShare</h1>
-      <p className="subtitle">Secure Payload Retrieval Gate</p>
-
       <div className="card-panel">
         {error ? (
-          <h3 style={{ color: '#ef4444', margin: 0 }}>{error}</h3>
+          <div style={{ textAlign: 'center' }}>
+            <h3 style={{ color: '#ef4444', margin: 0 }}>{error}</h3>
+          </div>
         ) : !fileData ? (
-          <h3 style={{ color: 'var(--text-muted)', margin: 0 }}>Resolving cryptographic metadata...</h3>
+          <div style={{ textAlign: 'center' }}>
+            <h3 style={{ color: 'var(--text-muted)', margin: 0 }}>Locating encrypted payload...</h3>
+          </div>
         ) : (
           <div>
-            <h2 style={{ fontSize: '1.25rem', margin: '0 0 24px 0' }}>File Ready for Decryption</h2>
+            <h2 style={{ fontSize: '1.5rem', margin: '0 0 24px 0', textAlign: 'center' }}>Secure File Ready</h2>
 
-            <div style={{ marginBottom: '24px' }}>
-              <div className="meta-label">
-                <span style={{ color: 'var(--text-muted)' }}>Identifier:</span>
-                <span style={{ fontWeight: '500' }}>{fileData.fileName}</span>
+            {/* Dark glass inner box for file details */}
+            <div style={{ background: 'rgba(0, 0, 0, 0.3)', border: '1px solid rgba(255, 255, 255, 0.05)', borderRadius: '12px', padding: '20px', marginBottom: '24px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '12px', borderBottom: '1px solid rgba(255, 255, 255, 0.05)', marginBottom: '12px' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Name:</span>
+                <span style={{ fontWeight: '600', color: 'white' }}>{fileData.fileName}</span>
               </div>
-              <div className="meta-label">
-                <span style={{ color: 'var(--text-muted)' }}>Payload Size:</span>
-                <span style={{ fontWeight: '500' }}>{Math.round(fileData.fileSize / 1024)} KB</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Size:</span>
+                <span style={{ fontWeight: '600', color: 'white' }}>{Math.round(fileData.fileSize / 1024)} KB</span>
               </div>
             </div>
 
             <a href={fileData.downloadLink} style={{ textDecoration: 'none' }}>
-              <button className="btn-primary" style={{ backgroundColor: 'var(--accent-success)' }}>
-                Download File
+              <button className="btn-primary" style={{ background: 'var(--success)', boxShadow: '0 10px 20px rgba(16, 185, 129, 0.2)' }}>
+                Download Payload
               </button>
             </a>
           </div>

@@ -3,121 +3,139 @@ import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 
 function Login() {
-  // 1. State Management
   const [isLoginMode, setIsLoginMode] = useState(true);
+  const [isForgotMode, setIsForgotMode] = useState(false);
+
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
 
-  // The navigate function allows us to change the URL programmatically
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [isProcessing, setIsProcessing] = useState(false);
+
   const navigate = useNavigate();
 
-  // 2. Form Submission Handler
   const handleSubmit = async (event) => {
-    event.preventDefault(); // Prevents the browser from refreshing the page
+    event.preventDefault();
     setError('');
+    setMessage('');
+    setIsProcessing(true);
 
     try {
       if (isLoginMode) {
-        // --- LOGIN HTTP REQUEST ---
-        const response = await axios.post('http://localhost:5000/api/auth/login', {
-          email,
-          password
-        });
-
-        // Save the JWT token and user ID into the browser's local storage
+        const response = await axios.post('http://localhost:5000/api/auth/login', { email, password });
         localStorage.setItem('token', response.data.token);
         localStorage.setItem('userId', response.data.userId);
-
-        // Redirect to the main upload page
-        navigate('/');
-
+        window.location.href = '/';
       } else {
-        // --- SIGN UP HTTP REQUEST ---
-        await axios.post('http://localhost:5000/api/auth/signup', {
-          username,
-          email,
-          password
-        });
-
-        alert("Account created successfully! Please log in.");
-        setIsLoginMode(true); // Switch UI back to login mode automatically
+        await axios.post('http://localhost:5000/api/auth/signup', { username, email, password });
+        setMessage("Account created successfully! Please log in.");
+        setIsLoginMode(true);
       }
     } catch (err) {
-      // If the backend sends an error (like "Incorrect password"), display it
       setError(err.response?.data?.message || "An error occurred");
+    } finally {
+      setIsProcessing(false);
     }
   };
 
+  const handleForgotPassword = async (event) => {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    setIsProcessing(true);
+
+    try {
+      const response = await axios.post('http://localhost:5000/api/auth/forgot-password', { email });
+      setMessage(response.data.message);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to send reset email.");
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  // --- FORGOT PASSWORD UI ---
+  if (isForgotMode) {
+    return (
+      <div className="app-container">
+        <div className="card-panel">
+          <h2 style={{ textAlign: 'center' }}>Reset Password</h2>
+          <p className="subtitle">Enter your account email. We will send you a secure reset link.</p>
+
+          {error && <p style={{ color: '#ef4444', fontSize: '0.9rem', background: 'rgba(239, 68, 68, 0.1)', padding: '12px', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>{error}</p>}
+          {message && <p style={{ color: 'var(--success)', fontSize: '0.9rem', background: 'rgba(16, 185, 129, 0.1)', padding: '12px', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>{message}</p>}
+
+          <form onSubmit={handleForgotPassword} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+            <input type="email" placeholder="Enter your email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <button type="submit" className="btn-primary" disabled={isProcessing}>
+              {isProcessing ? <span>Sending<span className="processing-text"></span></span> : 'Send Reset Link'}
+            </button>
+          </form>
+
+          <p style={{ textAlign: 'center', marginTop: '20px', color: 'var(--primary-glow)', cursor: 'pointer', fontWeight: '600' }} onClick={() => { setIsForgotMode(false); setError(''); setMessage(''); }}>
+            Back to Login
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // --- STANDARD LOGIN/SIGNUP UI ---
   return (
     <div className="app-container">
-      <h1>FireShare</h1>
-      <p className="subtitle">Authenticate to access your secure upload history.</p>
-
       <div className="card-panel">
-        <h2 style={{ margin: '0 0 20px 0' }}>{isLoginMode ? 'Secure Login' : 'Create Account'}</h2>
+        <h2 style={{ textAlign: 'center' }}>{isLoginMode ? 'Welcome Back' : 'Create Account'}</h2>
+        <p className="subtitle">Enter your details to securely access your dashboard.</p>
 
-        {/* Display backend errors in red */}
-        {error && <p style={{ color: '#ef4444', fontSize: '0.9rem' }}>{error}</p>}
+        {error && <p style={{ color: '#ef4444', fontSize: '0.9rem', background: 'rgba(239, 68, 68, 0.1)', padding: '12px', borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>{error}</p>}
+        {message && <p style={{ color: 'var(--success)', fontSize: '0.9rem', background: 'rgba(16, 185, 129, 0.1)', padding: '12px', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>{message}</p>}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+          {!isLoginMode && <input type="text" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} required />}
+          <input type="email" placeholder="Email Address" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
 
-          {/* Only render the Username field if we are in Sign Up mode */}
-          {!isLoginMode && (
-            <input
-              type="text"
-              placeholder="Username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              required
-              style={{ padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.05)', color: 'white' }}
-            />
-          )}
-
-          <input
-            type="email"
-            placeholder="Email Address"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            style={{ padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.05)', color: 'white' }}
-          />
-
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            style={{ padding: '12px', borderRadius: '8px', border: '1px solid var(--border-color)', background: 'rgba(255,255,255,0.05)', color: 'white' }}
-          />
-
-          <button type="submit" className="btn-primary">
-            {isLoginMode ? 'Login' : 'Sign Up'}
+          <button type="submit" className="btn-primary" disabled={isProcessing}>
+            {isProcessing ? <span>Processing<span className="processing-text"></span></span> : (isLoginMode ? 'Login' : 'Sign Up')}
           </button>
         </form>
 
-        {/* State Toggle Button */}
-        <p style={{ marginTop: '20px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-          {isLoginMode ? "Don't have an account? " : "Already have an account? "}
-          <span
-            style={{ color: 'var(--accent-primary)', cursor: 'pointer', fontWeight: 'bold' }}
-            onClick={() => setIsLoginMode(!isLoginMode)}
-          >
-            {isLoginMode ? 'Sign Up' : 'Log In'}
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '20px', fontSize: '0.9rem' }}>
+          <span style={{ color: 'var(--text-muted)' }}>
+            {isLoginMode ? "New here? " : "Already registered? "}
+            <span style={{ color: 'var(--primary-glow)', cursor: 'pointer', fontWeight: '600' }} onClick={() => { setIsLoginMode(!isLoginMode); setError(''); setMessage(''); }}>
+              {isLoginMode ? 'Create Account' : 'Log In'}
+            </span>
           </span>
-        </p>
 
-        {/* Guest Bypass Button */}
-        <div style={{ marginTop: '20px', borderTop: '1px solid var(--border-color)', paddingTop: '20px' }}>
+          {isLoginMode && (
+            <span style={{ color: 'var(--primary-glow)', cursor: 'pointer', fontWeight: '600' }} onClick={() => { setIsForgotMode(true); setError(''); setMessage(''); }}>
+              Forgot Password?
+            </span>
+          )}
+        </div>
+
+        {/* --- MISSING GUEST BUTTON ADDED BACK HERE --- */}
+        <div style={{ marginTop: '30px', borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: '20px' }}>
           <button
-            onClick={() => navigate('/')}
-            style={{ background: 'transparent', color: 'var(--text-muted)', border: '1px solid var(--border-color)', padding: '10px', borderRadius: '8px', width: '100%', cursor: 'pointer' }}
+            onClick={() => window.location.href = '/'}
+            style={{
+              background: 'transparent',
+              color: 'var(--text-muted)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              padding: '12px',
+              borderRadius: '12px',
+              width: '100%',
+              cursor: 'pointer',
+              fontWeight: '600'
+            }}
           >
             Continue as Guest (No History)
           </button>
         </div>
+
       </div>
     </div>
   );

@@ -17,7 +17,10 @@ const fileSchema = new mongoose.Schema({
   size: {
     type: Number,
     required: true
-  }
+  },
+  uploaderId: { 
+    type: String, 
+    default: null }
 }, { timestamps: true });
 
 // Export the blueprint so the rest of the backend can use it

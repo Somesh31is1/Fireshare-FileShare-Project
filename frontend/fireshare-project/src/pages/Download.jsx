@@ -10,7 +10,7 @@ function Download() {
   useEffect(() => {
     const fetchFileDetails = async () => {
       try {
-        const response = await axios.get(`http://localhost:5000/api/files/show/${uuid}`);
+        const response = await axios.get(`https://fireshare-api.onrender.com/api/files/show/${uuid}`);
         setFileData(response.data);
       } catch (err) {
         setError("This file link is invalid or has expired.");

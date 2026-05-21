@@ -24,12 +24,12 @@ function Login() {
 
     try {
       if (isLoginMode) {
-        const response = await axios.post('http://localhost:5000/api/auth/login', { email, password });
+        const response = await axios.post('https://fireshare-api.onrender.com/api/auth/login', { email, password });
         localStorage.setItem('token', response.data.token);
         localStorage.setItem('userId', response.data.userId);
         window.location.href = '/';
       } else {
-        await axios.post('http://localhost:5000/api/auth/signup', { username, email, password });
+        await axios.post('https://fireshare-api.onrender.com/api/auth/signup', { username, email, password });
         setMessage("Account created successfully! Please log in.");
         setIsLoginMode(true);
       }
@@ -47,7 +47,7 @@ function Login() {
     setIsProcessing(true);
 
     try {
-      const response = await axios.post('http://localhost:5000/api/auth/forgot-password', { email });
+      const response = await axios.post('https://fireshare-api.onrender.com/api/auth/forgot-password', { email });
       setMessage(response.data.message);
     } catch (err) {
       setError(err.response?.data?.message || "Failed to send reset email.");

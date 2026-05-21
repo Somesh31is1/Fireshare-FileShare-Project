@@ -7,7 +7,7 @@ function Home() {
   const [downloadLink, setDownloadLink] = useState('');
   const [fileHistory, setFileHistory] = useState([]);
   const [isProcessing, setIsProcessing] = useState(false);
-
+  
   const token = localStorage.getItem('token');
 
   useEffect(() => {
@@ -16,7 +16,7 @@ function Home() {
 
   const fetchHistory = async () => {
     try {
-      const response = await axios.get('http://localhost:5000/api/files/history', {
+      const response = await axios.get('https://fireshare-api.onrender.com/api/files/history', {
         headers: { 'auth-token': token }
       });
       setFileHistory(response.data);
@@ -37,8 +37,8 @@ function Home() {
 
     try {
       const config = { headers: token ? { 'auth-token': token } : {} };
-      const response = await axios.post('http://localhost:5000/api/files/upload', formData, config);
-      const newLink = `http://localhost:5173/download/${response.data.fileDetails.uuid}`;
+      const response = await axios.post('https://fireshare-api.onrender.com/api/files/upload', formData, config);
+      const newLink = `${window.location.origin}/download/${response.data.fileDetails.uuid}`;
       setDownloadLink(newLink);
       if (token) fetchHistory();
     } catch (error) {
@@ -56,23 +56,23 @@ function Home() {
     <div className="app-container">
       <div className="card-panel">
         <h2 style={{ textAlign: 'center', marginBottom: '30px' }}>Secure File Upload</h2>
-
+        
         <div className="file-input-wrapper">
           <div className="file-input-trigger">
             {file ? <span style={{ color: 'white' }}>{file.name}</span> : "Drag & drop or click to browse"}
           </div>
           <input type="file" className="file-input-hidden" onChange={handleFileChange} />
         </div>
-
+        
         <button className="btn-primary" onClick={handleUpload} disabled={isProcessing}>
-          {isProcessing ? <span>Encrypting<span className="processing-text"></span></span> : 'Upload Payload'}
+            {isProcessing ? <span>Encrypting<span className="processing-text"></span></span> : 'Upload Payload'}
         </button>
       </div>
 
       {downloadLink && (
         <div className="card-panel" style={{ border: '1px solid var(--success)', boxShadow: '0 0 20px rgba(16, 185, 129, 0.1)' }}>
           <h3 style={{ color: 'var(--success)' }}>Transmission Link Ready</h3>
-
+          
           <div style={{ background: 'rgba(0,0,0,0.4)', padding: '16px', borderRadius: '12px', marginBottom: '20px', wordBreak: 'break-all' }}>
             <a href={downloadLink} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-glow)', textDecoration: 'none' }}>{downloadLink}</a>
           </div>
@@ -81,7 +81,7 @@ function Home() {
             <div style={{ background: 'white', padding: '10px', borderRadius: '12px', display: 'inline-block', flexShrink: 0 }}>
               <QRCodeSVG value={downloadLink} size={110} />
             </div>
-
+            
             {/* RESTORED: All three social buttons are perfectly lined up inside this column container */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
               <a href={`https://api.whatsapp.com/send?text=${encodedTextAndLink}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
@@ -108,7 +108,7 @@ function Home() {
                   <p style={{ margin: '0 0 4px 0', fontWeight: '600', color: 'white', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fileRecord.originalName}</p>
                   <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>{fileRecord.uuid}</p>
                 </div>
-                <a href={`http://localhost:5173/download/${fileRecord.uuid}`} target="_blank" rel="noopener noreferrer">
+                <a href={`${window.location.origin}/download/${fileRecord.uuid}`} target="_blank" rel="noopener noreferrer">
                   <button style={{ background: 'rgba(59, 130, 246, 0.2)', color: 'var(--primary-glow)', border: '1px solid var(--primary-glow)', padding: '6px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Link</button>
                 </a>
               </div>

@@ -18,7 +18,7 @@ function ResetPassword() {
     setIsProcessing(true);
 
     try {
-      await axios.post(`http://localhost:5000/api/auth/reset-password/${token}`, { newPassword });
+      await axios.post(`https://fireshare-api.onrender.com/api/auth/reset-password/${token}`, { newPassword });
       setMessage("Password successfully changed! Redirecting to login...");
       setTimeout(() => navigate('/login'), 3000);
     } catch (err) {

@@ -1,56 +1,125 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import './App.css';
+
+import { authStorage } from './api/fireshareApi';
+import Navbar from './components/Navbar';
+import Footer from './components/Footer';
+import ScrollProgress from './components/ScrollProgress';
+import { CheckIcon } from './components/Icons';
 
 import Home from './pages/Home';
 import Download from './pages/Download';
 import Login from './pages/Login';
 import ResetPassword from './pages/ResetPassword';
+import Archive from './pages/Archive';
+import NotFound from './pages/NotFound';
 
-// 1. We build the Navigation Bar right here!
-function NavigationBar() {
-  const navigate = useNavigate();
-  const token = localStorage.getItem('token');
-
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('userId');
-    // We use window.location to force the page to completely refresh so the buttons update instantly
-    window.location.href = '/login';
-  };
-
-  return (
-    <nav className="navbar">
-      <div className="navbar-logo" onClick={() => navigate('/')}>
-        🔥 FireShare
-      </div>
-      <div className="navbar-links">
-        {token ? (
-          <button className="btn-nav-outline" onClick={handleLogout}>Logout</button>
-        ) : (
-          <button className="btn-nav-solid" onClick={() => navigate('/login')}>Sign In</button>
-        )}
-      </div>
-    </nav>
-  );
-}
-
-// 2. We wrap our entire app inside the Navigation Bar
 function App() {
+  const [session, setSession] = useState(() => ({
+    token: authStorage.getToken(),
+    userId: authStorage.getUserId(),
+    username: authStorage.getUsername(),
+  }));
+
+  const [toast, setToast] = useState('');
+
+  const showToast = useCallback((msg) => {
+    setToast(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(''), 2800);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const handleAuthSuccess = useCallback((nextSession) => {
+    authStorage.setSession(nextSession);
+    setSession(nextSession);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    authStorage.clearSession();
+    setSession({ token: null, userId: null, username: null });
+    showToast('Signed out cleanly');
+  }, [showToast]);
+
   return (
     <BrowserRouter>
-      <NavigationBar />
+      <div className="app-shell">
+        <div className="ambient-canvas" aria-hidden="true">
+          <div className="ambient-orb ambient-orb--ember" />
+          <div className="ambient-orb ambient-orb--violet" />
+        </div>
+        <div className="ambient-grid" aria-hidden="true" />
 
-      {/* This wrapper centers everything nicely below the navbar */}
-      <div className="app-wrapper">
-        <Routes>
-          <Route path="/login" element={<Login />} />
-          <Route path="/reset-password/:token" element={<ResetPassword />} />
-          <Route path="/" element={<Home />} />
-          <Route path="/download/:uuid" element={<Download />} />
-        </Routes>
+        <ScrollProgress />
+        <Navbar session={session} onLogout={handleLogout} />
+
+        <main className="main-content">
+          <Routes>
+            <Route
+              path="/"
+              element={<Home session={session} onNotify={showToast} />}
+            />
+            <Route
+              path="/archive"
+              element={<Archive session={session} onNotify={showToast} />}
+            />
+            <Route
+              path="/login"
+              element={
+                <Login
+                  key="login"
+                  initialMode="login"
+                  onAuthSuccess={handleAuthSuccess}
+                  onNotify={showToast}
+                />
+              }
+            />
+            <Route
+              path="/signup"
+              element={
+                <Login
+                  key="signup"
+                  initialMode="signup"
+                  onAuthSuccess={handleAuthSuccess}
+                  onNotify={showToast}
+                />
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <Login
+                  key="forgot"
+                  initialMode="forgot"
+                  onAuthSuccess={handleAuthSuccess}
+                  onNotify={showToast}
+                />
+              }
+            />
+            <Route path="/reset-password/:token" element={<ResetPassword />} />
+            <Route
+              path="/download/:uuid"
+              element={<Download onNotify={showToast} />}
+            />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </main>
+
+        <Footer />
+
+        {toast && (
+          <div className="toast-banner" role="status" aria-live="polite">
+            <span style={{ color: 'var(--success)', display: 'inline-flex' }}>
+              <CheckIcon />
+            </span>
+            <span>{toast}</span>
+          </div>
+        )}
       </div>
-
     </BrowserRouter>
   );
 }

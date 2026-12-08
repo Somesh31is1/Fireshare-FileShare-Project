@@ -1,120 +1,502 @@
-import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
+import { fireshareApi } from '../api/fireshareApi';
+import { extractApiError, formatBytes, getFileExtension } from '../utils/formatters';
+import { useScrollReveal } from '../hooks/useScrollReveal';
+import {
+  AlertIcon,
+  BoltIcon,
+  CheckIcon,
+  CloseIcon,
+  CopyIcon,
+  ExternalLinkIcon,
+  FileDocIcon,
+  QrIcon,
+  ShieldIcon,
+  UploadCloudIcon,
+} from '../components/Icons';
+import RippleButton from '../components/RippleButton';
+import FileArchiveList from '../components/FileArchiveList';
 
-function Home() {
-  const [file, setFile] = useState(null);
-  const [downloadLink, setDownloadLink] = useState('');
-  const [fileHistory, setFileHistory] = useState([]);
-  const [isProcessing, setIsProcessing] = useState(false);
-  
-  const token = localStorage.getItem('token');
+function Home({ session, onNotify }) {
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadedUuid, setUploadedUuid] = useState('');
+  const [uploadError, setUploadError] = useState('');
+  const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    if (token) fetchHistory();
+  const [historyState, setHistoryState] = useState({ token: null, files: [] });
+
+  const fileInputRef = useRef(null);
+  const token = session?.token;
+
+  const fileHistory = token && historyState.token === token ? historyState.files : [];
+  const historyLoading = Boolean(token) && historyState.token !== token;
+
+  useScrollReveal(`${Boolean(token)}-${fileHistory.length}-${Boolean(uploadedUuid)}`);
+
+  const refreshHistory = useCallback(async () => {
+    if (!token) return;
+    try {
+      const response = await fireshareApi.getHistory();
+      setHistoryState({
+        token,
+        files: Array.isArray(response.data) ? response.data : [],
+      });
+    } catch {
+      setHistoryState({ token, files: [] });
+    }
   }, [token]);
 
-  const fetchHistory = async () => {
-    try {
-      const response = await axios.get('https://fireshare-api.onrender.com/api/files/history', {
-        headers: { 'auth-token': token }
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    fireshareApi
+      .getHistory()
+      .then((response) => {
+        if (active) {
+          setHistoryState({
+            token,
+            files: Array.isArray(response.data) ? response.data : [],
+          });
+        }
+      })
+      .catch(() => {
+        if (active) setHistoryState({ token, files: [] });
       });
-      setFileHistory(response.data);
-    } catch (error) {
-      console.error("Could not fetch history", error);
-    }
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const handleSelectFile = (file) => {
+    if (!file) return;
+    setSelectedFile(file);
+    setUploadError('');
   };
 
-  const handleFileChange = (event) => {
-    if (event.target.files[0]) setFile(event.target.files[0]);
+  const handleFileInputChange = (event) => {
+    const file = event.target.files?.[0];
+    if (file) handleSelectFile(file);
+  };
+
+  const handleDragOver = (event) => {
+    event.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+    const file = event.dataTransfer.files?.[0];
+    if (file) handleSelectFile(file);
+  };
+
+  const clearSelectedFile = () => {
+    setSelectedFile(null);
+    setUploadError('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleUpload = async () => {
-    if (!file) return alert("Please select a file first!");
-    setIsProcessing(true);
-    const formData = new FormData();
-    formData.append('myfile', file);
+    if (!selectedFile) {
+      setUploadError('Please select or drop a file before uploading.');
+      return;
+    }
+
+    setIsUploading(true);
+    setUploadProgress(0);
+    setUploadError('');
+    setCopied(false);
 
     try {
-      const config = { headers: token ? { 'auth-token': token } : {} };
-      const response = await axios.post('https://fireshare-api.onrender.com/api/files/upload', formData, config);
-      const newLink = `${window.location.origin}/download/${response.data.fileDetails.uuid}`;
-      setDownloadLink(newLink);
-      if (token) fetchHistory();
-    } catch (error) {
-      alert("There was an error uploading your file.");
+      const response = await fireshareApi.uploadFile(selectedFile, (pct) => {
+        setUploadProgress(pct);
+      });
+      const uuid = response.data?.fileDetails?.uuid;
+      if (!uuid) {
+        throw new Error('Server did not return a file identifier.');
+      }
+      setUploadedUuid(uuid);
+      setUploadProgress(100);
+      if (onNotify) onNotify('Payload uploaded and link generated');
+      if (token) refreshHistory();
+    } catch (err) {
+      setUploadError(
+        extractApiError(err, 'Upload failed. Please check your connection and try again.')
+      );
     } finally {
-      setIsProcessing(false);
+      setIsUploading(false);
     }
   };
 
-  const shareText = "Download my securely shared file via FireShare: ";
+  const downloadLink = uploadedUuid
+    ? `${window.location.origin}/download/${uploadedUuid}`
+    : '';
+
+  const handleCopyShareLink = async () => {
+    if (!downloadLink) return;
+    try {
+      await navigator.clipboard.writeText(downloadLink);
+      setCopied(true);
+      if (onNotify) onNotify('Download link copied to clipboard');
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      if (onNotify) onNotify('Could not access clipboard automatically');
+    }
+  };
+
+  const shareText = 'Download my shared file via FireShare: ';
   const encodedTextAndLink = encodeURIComponent(shareText + downloadLink);
   const encodedLinkOnly = encodeURIComponent(downloadLink);
 
   return (
-    <div className="app-container">
-      <div className="card-panel">
-        <h2 style={{ textAlign: 'center', marginBottom: '30px' }}>Secure File Upload</h2>
-        
-        <div className="file-input-wrapper">
-          <div className="file-input-trigger">
-            {file ? <span style={{ color: 'white' }}>{file.name}</span> : "Drag & drop or click to browse"}
-          </div>
-          <input type="file" className="file-input-hidden" onChange={handleFileChange} />
-        </div>
-        
-        <button className="btn-primary" onClick={handleUpload} disabled={isProcessing}>
-            {isProcessing ? <span>Encrypting<span className="processing-text"></span></span> : 'Upload Payload'}
-        </button>
-      </div>
-
-      {downloadLink && (
-        <div className="card-panel" style={{ border: '1px solid var(--success)', boxShadow: '0 0 20px rgba(16, 185, 129, 0.1)' }}>
-          <h3 style={{ color: 'var(--success)' }}>Transmission Link Ready</h3>
-          
-          <div style={{ background: 'rgba(0,0,0,0.4)', padding: '16px', borderRadius: '12px', marginBottom: '20px', wordBreak: 'break-all' }}>
-            <a href={downloadLink} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-glow)', textDecoration: 'none' }}>{downloadLink}</a>
+    <div className="page-transition">
+      {/* HERO & UPLOAD STUDIO */}
+      <section className="hero-grid" aria-label="File transfer workspace">
+        <div>
+          <div className="hero-badge open-anim open-delay-1">
+            <span className="hero-badge-dot" aria-hidden="true" />
+            <span>MongoDB GridFS Chunk Streaming</span>
           </div>
 
-          <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-            <div style={{ background: 'white', padding: '10px', borderRadius: '12px', display: 'inline-block', flexShrink: 0 }}>
-              <QRCodeSVG value={downloadLink} size={110} />
+          <h1 className="hero-title open-anim open-delay-2">
+            Drop a file. <br />
+            <span className="gradient-text">Ignite instant sharing.</span>
+          </h1>
+
+          <p className="hero-subtitle open-anim open-delay-3">
+            Stream files straight into distributed cloud chunks and generate a
+            clean share URL and QR code in seconds. Sign in anytime to keep a
+            searchable archive of every transfer.
+          </p>
+
+          <div className="hero-metrics open-anim open-delay-4">
+            <div className="metric-item">
+              <span className="metric-value">Zero Friction</span>
+              <span className="metric-label">Guest or signed-in transfers</span>
             </div>
-            
-            {/* RESTORED: All three social buttons are perfectly lined up inside this column container */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
-              <a href={`https://api.whatsapp.com/send?text=${encodedTextAndLink}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
-                <button style={{ width: '100%', background: '#25D366', color: 'white', border: 'none', padding: '8px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', fontSize: '0.9rem' }}>WhatsApp</button>
-              </a>
-              <a href={`https://www.facebook.com/sharer/sharer.php?u=${encodedLinkOnly}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
-                <button style={{ width: '100%', background: '#1877F2', color: 'white', border: 'none', padding: '8px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', fontSize: '0.9rem' }}>Facebook</button>
-              </a>
-              <a href={`https://twitter.com/intent/tweet?text=${encodedTextAndLink}`} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>
-                <button style={{ width: '100%', background: '#000000', color: 'white', border: '1px solid rgba(255,255,255,0.2)', padding: '8px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600', fontSize: '0.9rem' }}>X (Twitter)</button>
-              </a>
+            <div className="metric-item">
+              <span className="metric-value">Instant QR</span>
+              <span className="metric-label">Cross-device scan &amp; save</span>
+            </div>
+            <div className="metric-item">
+              <span className="metric-value">Direct Stream</span>
+              <span className="metric-label">UUID-scoped download links</span>
             </div>
           </div>
         </div>
-      )}
 
-      {token && fileHistory.length > 0 && (
-        <div className="card-panel">
-          <h2 style={{ fontSize: '1.2rem', marginBottom: '20px' }}>Data Archive</h2>
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {fileHistory.map((fileRecord) => (
-              <div key={fileRecord.uuid} className="history-card">
-                <div style={{ overflow: 'hidden', paddingRight: '10px' }}>
-                  <p style={{ margin: '0 0 4px 0', fontWeight: '600', color: 'white', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{fileRecord.originalName}</p>
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>{fileRecord.uuid}</p>
+        {/* Interactive Upload Card */}
+        <div className="glass-card glass-card--glow open-anim open-delay-3">
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              marginBottom: '18px',
+            }}
+          >
+            <div>
+              <h2 style={{ fontSize: '1.35rem' }}>Payload Transfer</h2>
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+                {token ? 'Synced to your account archive' : 'Guest transfer mode'}
+              </p>
+            </div>
+            <span
+              style={{
+                fontFamily: 'var(--font-mono)',
+                fontSize: '0.74rem',
+                padding: '5px 10px',
+                borderRadius: '999px',
+                background: 'var(--surface-subtle)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              GridFS
+            </span>
+          </div>
+
+          {uploadError && (
+            <div className="alert-banner alert-banner--error" role="alert">
+              <AlertIcon />
+              <span>{uploadError}</span>
+            </div>
+          )}
+
+          <div
+            className={`dropzone ${isDragging ? 'is-dragging' : ''}`}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="dropzone-input"
+              onChange={handleFileInputChange}
+              aria-label="Choose a file to upload"
+              disabled={isUploading}
+            />
+            <div className="dropzone-icon-wrap">
+              <UploadCloudIcon size={28} />
+            </div>
+            <p style={{ fontWeight: 600, fontSize: '1rem', marginBottom: '4px' }}>
+              {isDragging ? 'Release to stage file' : 'Drag & drop your file here'}
+            </p>
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+              or click anywhere in this zone to browse
+            </p>
+          </div>
+
+          {selectedFile && (
+            <div className="selected-file-chip">
+              <div className="file-chip-meta">
+                <div
+                  className="history-file-badge"
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    fontFamily: 'var(--font-mono)',
+                    fontSize: '0.68rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  {getFileExtension(selectedFile.name)}
                 </div>
-                <a href={`${window.location.origin}/download/${fileRecord.uuid}`} target="_blank" rel="noopener noreferrer">
-                  <button style={{ background: 'rgba(59, 130, 246, 0.2)', color: 'var(--primary-glow)', border: '1px solid var(--primary-glow)', padding: '6px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>Link</button>
-                </a>
+                <div style={{ minWidth: 0 }}>
+                  <div className="file-chip-name" title={selectedFile.name}>
+                    {selectedFile.name}
+                  </div>
+                  <div className="file-chip-size">{formatBytes(selectedFile.size)}</div>
+                </div>
               </div>
-            ))}
+              {!isUploading && (
+                <button
+                  type="button"
+                  className="input-toggle-btn"
+                  style={{ position: 'static', transform: 'none' }}
+                  onClick={clearSelectedFile}
+                  aria-label="Remove selected file"
+                >
+                  <CloseIcon />
+                </button>
+              )}
+            </div>
+          )}
+
+          {isUploading && (
+            <div className="progress-wrap" aria-live="polite">
+              <div className="progress-header">
+                <span>Uploading chunks...</span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div className="progress-track">
+                <div
+                  className="progress-fill"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          <div style={{ marginTop: '18px' }}>
+            <RippleButton
+              variant="ember"
+              fullWidth
+              onClick={handleUpload}
+              disabled={isUploading || !selectedFile}
+            >
+              {isUploading ? (
+                <>
+                  <span className="spinner" aria-hidden="true" />
+                  <span>Streaming Payload ({uploadProgress}%)</span>
+                </>
+              ) : (
+                <>
+                  <UploadCloudIcon size={19} />
+                  <span>Generate Share Link</span>
+                </>
+              )}
+            </RippleButton>
+          </div>
+
+          {downloadLink && (
+            <div className="share-ready-card" aria-live="polite">
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                }}
+              >
+                <h3 style={{ color: 'var(--success)', fontSize: '1.05rem' }}>
+                  Transmission Link Ready
+                </h3>
+                <Link
+                  to={`/download/${uploadedUuid}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '0.84rem',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <span>Preview</span>
+                  <ExternalLinkIcon size={14} />
+                </Link>
+              </div>
+
+              <div className="link-box">
+                <span className="link-box-url" title={downloadLink}>
+                  {downloadLink}
+                </span>
+                <RippleButton
+                  variant={copied ? 'success' : 'ghost'}
+                  size="sm"
+                  onClick={handleCopyShareLink}
+                >
+                  {copied ? <CheckIcon /> : <CopyIcon />}
+                  <span>{copied ? 'Copied' : 'Copy'}</span>
+                </RippleButton>
+              </div>
+
+              <div className="share-deck">
+                <div className="qr-frame" aria-label="QR code for download link">
+                  <QRCodeSVG value={downloadLink} size={104} />
+                </div>
+
+                <div className="social-grid">
+                  <a
+                    href={`https://api.whatsapp.com/send?text=${encodedTextAndLink}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <RippleButton variant="ghost" size="sm" fullWidth>
+                      Share on WhatsApp
+                    </RippleButton>
+                  </a>
+                  <a
+                    href={`https://www.facebook.com/sharer/sharer.php?u=${encodedLinkOnly}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <RippleButton variant="ghost" size="sm" fullWidth>
+                      Share on Facebook
+                    </RippleButton>
+                  </a>
+                  <a
+                    href={`https://twitter.com/intent/tweet?text=${encodedTextAndLink}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <RippleButton variant="ghost" size="sm" fullWidth>
+                      Share on X
+                    </RippleButton>
+                  </a>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* SCROLL-REVEALED ARCHITECTURE BENTO */}
+      <section className="section-block reveal-on-scroll" aria-label="Capabilities">
+        <div className="section-header">
+          <div>
+            <span className="section-eyebrow">Built for Speed</span>
+            <h2 className="section-title">How FireShare moves your files</h2>
           </div>
         </div>
+
+        <div className="bento-grid">
+          <div className="bento-card">
+            <div className="bento-icon">
+              <BoltIcon />
+            </div>
+            <h3>Direct GridFS Streaming</h3>
+            <p>
+              Uploads are chunked directly into MongoDB Atlas GridFS buckets with
+              randomized hex keys, avoiding local disk bottlenecks.
+            </p>
+          </div>
+
+          <div className="bento-card">
+            <div className="bento-icon bento-icon--violet">
+              <QrIcon />
+            </div>
+            <h3>Instant QR &amp; Deep Links</h3>
+            <p>
+              Every file gets a clean UUIDv4 share route and scannable QR code so
+              anyone can inspect size and metadata before downloading.
+            </p>
+          </div>
+
+          <div className="bento-card">
+            <div className="bento-icon bento-icon--cyan">
+              <ShieldIcon />
+            </div>
+            <h3>JWT-Protected Archive</h3>
+            <p>
+              Upload anonymously as a guest, or sign in with JWT authentication to
+              sync and search every shared file in your personal vault.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* AUTHENTICATED USER HISTORY OR GUEST CALLOUT */}
+      {token ? (
+        <FileArchiveList
+          files={fileHistory}
+          isLoading={historyLoading}
+          onNotify={onNotify}
+        />
+      ) : (
+        <section className="section-block reveal-on-scroll">
+          <div
+            className="glass-card"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '20px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <div className="bento-icon bento-icon--violet" style={{ marginBottom: 0 }}>
+                <FileDocIcon />
+              </div>
+              <div>
+                <h3 style={{ fontSize: '1.2rem' }}>Want a persistent file archive?</h3>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.93rem', marginTop: '4px' }}>
+                  Create a free FireShare account to track every link you generate across devices.
+                </p>
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+              <Link to="/login">
+                <RippleButton variant="ghost">Sign In</RippleButton>
+              </Link>
+              <Link to="/signup">
+                <RippleButton variant="ember">Create Account</RippleButton>
+              </Link>
+            </div>
+          </div>
+        </section>
       )}
     </div>
   );
